@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>simpleGame - ATtiny1604 OLED ミニゲーム集</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased min-h-screen p-6">
+  <div class="max-w-3xl mx-auto space-y-6">
+    <header class="border-b border-slate-800 pb-4">
+      <h1 class="text-2xl font-bold tracking-tight">simpleGame（ATtiny1604 + 128×64 OLED）</h1>
+      <p class="text-sm text-slate-400 mt-1">
+        4色ボタン・4色LED・スピーカー・128×64 OLED を使ったマイコンミニゲームとブラウザシミュレーター集
+      </p>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="inline-block text-xs px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-medium">縦画面 64×128（青上）</span>
+          <h2 class="text-lg font-semibold">テトリス（A案・仕上げ版）</h2>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            4×4中抜きブロック＋1px隙間、右余白ミニNEXT・速度バー、7-bagツモ、ゴースト表示、ライン消去点滅、ゲームオーバー埋め演出付き。
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="./tetris/simulator.html"
+            class="px-3.5 py-2 rounded-lg bg-sky-400 text-slate-950 text-xs font-semibold hover:opacity-90">
+            シミュレーターを開く
+          </a>
+          <a href="./tetris/tetris.ino"
+            class="px-3.5 py-2 rounded-lg border border-slate-700 text-xs font-medium hover:bg-slate-800">
+            tetris.ino
+          </a>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="inline-block text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-medium">横画面 128×64（青右）</span>
+          <h2 class="text-lg font-semibold">じゃんけん＆あっち向いてホイ</h2>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            日本語カタカナ表示、緑=グー / 黄=チョキ / 青=パー / 赤=スタート（あっち向いてホイ時は4方向）、EEPROM連勝ベスト保存付き。
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="./janken/simulator.html"
+            class="px-3.5 py-2 rounded-lg bg-emerald-400 text-slate-950 text-xs font-semibold hover:opacity-90">
+            シミュレーターを開く
+          </a>
+          <a href="./janken/janken.ino"
+            class="px-3.5 py-2 rounded-lg border border-slate-700 text-xs font-medium hover:bg-slate-800">
+            janken.ino
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-2 text-xs text-slate-300">
+      <h2 class="text-sm font-semibold text-white">実機への書き込み</h2>
+      <p>
+        各フォルダ内の <code>.ino</code> ファイルをそのままコピーし、
+        <a href="https://15sat.jp/compiler/" target="_blank" rel="noopener" class="text-sky-400 hover:underline">15sat.jp/compiler</a>
+        （megaTinyCore / ATtiny1604）でコンパイル＆UPDI書き込みできます。
+      </p>
+    </section>
+  </div>
+</body>
+</html>

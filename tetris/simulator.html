@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATtiny1604 64×128 OLED テトリス（仕上げ版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --foreground: #f8fafc;
+      --card: #1e293b;
+      --border: #334155;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #0f172a;
+    }
+    canvas.pixelated {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .btn-phys {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: transform 0.06s ease, filter 0.06s ease;
+    }
+    .btn-phys.pressed {
+      transform: translateY(2px) scale(0.96);
+      filter: brightness(1.18);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6 m-0">
+  <div class="max-w-4xl mx-auto space-y-5">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <a href="../index.html" class="text-xs text-[var(--primary)] hover:underline">← 一覧へ戻る</a>
+          <span class="text-xs text-[var(--muted-foreground)]">|</span>
+          <a href="./tetris.ino" class="text-xs text-[var(--primary)] hover:underline">tetris.ino を見る</a>
+        </div>
+        <h1 class="text-lg font-semibold tracking-tight">ATtiny1604 テトリス シミュレーター（A案・仕上げ版）</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          縦長 64×128 OLED（青上） ・ 4×4ブロック＋1px隙間 ・ 右余白にミニNEXT ・ 7-bag / ゴースト / 各種演出
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnReset" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+          タイトルへ
+        </button>
+        <button id="btnPause" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">
+          一時停止
+        </button>
+        <button id="btnSound" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">
+          音: ON
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <!-- Left: Device Mockup -->
+      <div class="md:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col items-center gap-4">
+        <!-- 4 LEDs -->
+        <div class="flex items-center gap-4 text-xs">
+          <div class="flex items-center gap-1.5">
+            <span id="led0" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA1(黄)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led1" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA2(緑)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led2" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA3(赤)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led3" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA4(青)</span>
+          </div>
+        </div>
+
+        <!-- 64x128 OLED -->
+        <div class="p-3 rounded-lg bg-neutral-950 border-2 border-neutral-700 shadow-inner">
+          <canvas id="oled" width="64" height="128"
+            class="pixelated w-[192px] h-[384px] block bg-black"></canvas>
+        </div>
+
+        <!-- 4 Physical Buttons (青上・右手持ち) -->
+        <div class="grid grid-cols-3 gap-2 w-48 pt-1">
+          <div></div>
+          <button id="physBlue" data-btn="3" type="button"
+            class="btn-phys h-12 rounded-lg bg-blue-600 text-white text-xs font-bold shadow border border-blue-400 flex flex-col items-center justify-center cursor-pointer">
+            <span>青 / 回転</span>
+            <span class="text-[11px] opacity-80">PB3</span>
+          </button>
+          <div></div>
+
+          <button id="physRed" data-btn="2" type="button"
+            class="btn-phys h-12 rounded-lg bg-red-600 text-white text-xs font-bold shadow border border-red-400 flex flex-col items-center justify-center cursor-pointer">
+            <span>赤 / 左</span>
+            <span class="text-[11px] opacity-80">PA5</span>
+          </button>
+          <button id="physGreen" data-btn="1" type="button"
+            class="btn-phys h-12 rounded-lg bg-emerald-600 text-white text-xs font-bold shadow border border-emerald-400 flex flex-col items-center justify-center cursor-pointer">
+            <span>緑 / 下</span>
+            <span class="text-[11px] opacity-80">PA6</span>
+          </button>
+          <button id="physYellow" data-btn="0" type="button"
+            class="btn-phys h-12 rounded-lg bg-amber-500 text-neutral-950 text-xs font-bold shadow border border-amber-300 flex flex-col items-center justify-center cursor-pointer">
+            <span>黄 / 右</span>
+            <span class="text-[11px] opacity-80">PA7</span>
+          </button>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">
+          キーボード: ← →（移動） / ↓（ソフトドロップ） / ↑・Space（回転・開始）
+        </p>
+      </div>
+
+      <!-- Right: Feature List & Telemetry -->
+      <div class="md:col-span-6 space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5 text-xs">
+          <h2 class="text-sm font-semibold">盛り込んだ仕様（A案）</h2>
+          <ul class="space-y-1.5 text-[var(--muted-foreground)] list-disc pl-4">
+            <li><strong class="text-[var(--foreground)]">1マス 5×5（4×4枠＋1px隙間）：</strong> 盤面幅 53px（<code>lx=0..52</code>）にし、右端 <code>10px</code> にミニNEXT（2×2ドット）と速度バーを配置。</li>
+            <li><strong class="text-[var(--foreground)]">タイトル待機：</strong> 電源ON時はキー押し待ち（待機LEDチェイス）。押した瞬間の時刻で乱数初期化。</li>
+            <li><strong class="text-[var(--foreground)]">7種1巡（7-bag）：</strong> 7種類をシャッフルして偏りなく出現。</li>
+            <li><strong class="text-[var(--foreground)]">ライン消去演出：</strong> 揃った行が2回点滅してから詰まり、消した列数（1〜4）で音とLED演出が変化。</li>
+            <li><strong class="text-[var(--foreground)]">ゴースト表示：</strong> 着地予測位置に中央 <code>2×2</code> の点だけを表示（本体枠と重なっても見やすい）。</li>
+            <li><strong class="text-[var(--foreground)]">ゲームオーバー演出：</strong> 下からブロックで埋まった後に中央窓＋X印を表示し、キーでリスタート。</li>
+          </ul>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold">内部状態モニター</h2>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">状態</div>
+              <div id="statState" class="font-semibold text-sm mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">現在 / NEXT</div>
+              <div id="statPiece" class="font-mono font-semibold text-sm mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">落下間隔</div>
+              <div id="statSpeed" class="font-mono font-semibold text-sm mt-0.5">600 ms</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">消去ライン合計</div>
+              <div id="statLines" class="font-mono font-semibold text-sm mt-0.5">0</div>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs cursor-pointer pt-1">
+            <input id="chkOledColor" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>シアン系OLED発光色（OFFで白）</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TETROMINOS = [
+      [0x0F00, 0x2222, 0x00F0, 0x4444], // I
+      [0x0660, 0x0660, 0x0660, 0x0660], // O
+      [0x0E40, 0x4C40, 0x4E00, 0x4640], // T
+      [0x06C0, 0x8C40, 0x6C00, 0x4620], // S
+      [0x0C60, 0x2640, 0xC600, 0x2640], // Z
+      [0x8E00, 0x6440, 0x0E20, 0x44C0], // J
+      [0x2E00, 0x4460, 0x0E80, 0xC440], // L
+    ];
+    const PIECE_NAMES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
+
+    const GLYPH_3X5 = {
+      'T': 0x7492, 'E': 0x79E7, 'R': 0x6B6D, 'I': 0x7497, 'S': 0x39CE,
+      'P': 0x6B64, 'U': 0x5B6F, 'H': 0x5BED, 'K': 0x5B6D, 'Y': 0x5B52,
+      'N': 0x7B6D, ' ': 0x0000
+    };
+
+    const STATE_TITLE      = 0;
+    const STATE_PLAY       = 1;
+    const STATE_CLEAR_ANIM = 2;
+    const STATE_OVER_ANIM  = 3;
+    const STATE_GAME_OVER  = 4;
+
+    const vram = Array.from({ length: 8 }, () => new Uint8Array(128));
+    const pageBuf = new Uint8Array(128);
+    const board = new Uint16Array(20);
+
+    const bag = [0, 1, 2, 3, 4, 5, 6];
+    let bagIdx = 7;
+
+    let gameState = STATE_TITLE;
+    let paused = false;
+    let dirty = true;
+
+    let curType = 0, nextType = 0, curRot = 0, curX = 3, curY = 0, ghostY = 0;
+    let fallInterval = 600;
+    let totalLines = 0;
+
+    let lastFallMs = 0, lastBtnMs = 0, animTimerMs = 0;
+    let animStep = 0;
+    let clearedMask = 0;
+    let clearedCount = 0;
+    let overFillRow = 19;
+    let waitRelease = false;
+
+    const btnHeld = [false, false, false, false];
+    let prevBlue = false, prevGreen = false;
+
+    let audioCtx = null;
+    let soundOn = true;
+    function playTone(freq, durMs) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durMs / 1000);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + durMs / 1000);
+      } catch (_) {}
+    }
+
+    function nextFromBag() {
+      if (bagIdx >= 7) {
+        for (let i = 6; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = bag[i]; bag[i] = bag[j]; bag[j] = tmp;
+        }
+        bagIdx = 0;
+      }
+      return bag[bagIdx++];
+    }
+
+    function pieceHasBlock(type, rot, c, r) {
+      const mask = TETROMINOS[type][rot & 3];
+      return (mask & (0x8000 >>> (r * 4 + c))) !== 0;
+    }
+
+    function cellOccupied(x, y) {
+      if (x < 0 || x >= 10 || y >= 20) return true;
+      if (y < 0) return false;
+      return ((board[y] >> x) & 1) !== 0;
+    }
+
+    function canPlace(type, rot, px, py) {
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          if (pieceHasBlock(type, rot, c, r)) {
+            if (cellOccupied(px + c, py + r)) return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function updateGhostY() {
+      ghostY = curY;
+      while (canPlace(curType, curRot, curX, ghostY + 1)) {
+        ghostY++;
+      }
+    }
+
+    function spawnPiece() {
+      curType = nextType;
+      nextType = nextFromBag();
+      curRot = 0;
+      curX = 3;
+      curY = 0;
+      if (!canPlace(curType, curRot, curX, curY)) {
+        gameState = STATE_OVER_ANIM;
+        overFillRow = 19;
+        animTimerMs = performance.now();
+        playTone(180, 120);
+      } else {
+        updateGhostY();
+      }
+    }
+
+    function startGame() {
+      board.fill(0);
+      bagIdx = 7;
+      fallInterval = 600;
+      totalLines = 0;
+      nextType = nextFromBag();
+      gameState = STATE_PLAY;
+      paused = false;
+      document.getElementById('btnPause').textContent = '一時停止';
+      lastFallMs = performance.now();
+      lastBtnMs = performance.now();
+      spawnPiece();
+      dirty = true;
+      playTone(660, 80);
+    }
+
+    function goToTitle() {
+      board.fill(0);
+      gameState = STATE_TITLE;
+      paused = false;
+      document.getElementById('btnPause').textContent = '一時停止';
+      dirty = true;
+    }
+
+    function lockAndCheckLines(now) {
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          if (pieceHasBlock(curType, curRot, c, r)) {
+            const bx = curX + c;
+            const by = curY + r;
+            if (bx >= 0 && bx < 10 && by >= 0 && by < 20) {
+              board[by] |= (1 << bx);
+            }
+          }
+        }
+      }
+
+      clearedMask = 0;
+      clearedCount = 0;
+      for (let y = 0; y < 20; y++) {
+        if ((board[y] & 0x03FF) === 0x03FF) {
+          clearedMask |= (1 << y);
+          clearedCount++;
+        }
+      }
+
+      if (clearedCount > 0) {
+        gameState = STATE_CLEAR_ANIM;
+        animStep = 0;
+        animTimerMs = now;
+        playTone(clearedCount === 4 ? 1046 : 880, 65);
+      } else {
+        playTone(220, 25);
+        spawnPiece();
+      }
+    }
+
+    function finishLineClear() {
+      for (let y = 19; y >= 0; y--) {
+        if ((board[y] & 0x03FF) === 0x03FF) {
+          for (let row = y; row > 0; row--) {
+            board[row] = board[row - 1];
+          }
+          board[0] = 0;
+          y++;
+        }
+      }
+      totalLines += clearedCount;
+      if (fallInterval > 180) {
+        fallInterval = Math.max(180, fallInterval - clearedCount * 15);
+      }
+      lastFallMs = performance.now();
+      spawnPiece();
+    }
+
+    function bufSetPixel(page, lx, ly, on) {
+      if (lx < 0 || lx >= 64 || ly < 0 || ly >= 128) return;
+      const px = 127 - ly;
+      const py = lx;
+      if ((py >> 3) !== page) return;
+      const mask = 1 << (py & 7);
+      if (on) pageBuf[px] |= mask;
+      else    pageBuf[px] &= ~mask;
+    }
+
+    function drawChar3x5(page, x, y, ch, scale) {
+      const g = GLYPH_3X5[ch] || 0;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if ((g & (0x4000 >>> (r * 3 + c))) !== 0) {
+            for (let sy = 0; sy < scale; sy++) {
+              for (let sx = 0; sx < scale; sx++) {
+                bufSetPixel(page, x + c * scale + sx, y + r * scale + sy, true);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function drawText3x5(page, x, y, str, scale) {
+      for (let i = 0; i < str.length; i++) {
+        drawChar3x5(page, x + i * 4 * scale, y, str[i], scale);
+      }
+    }
+
+    function drawCell4x4(page, gx, gy) {
+      const ox = 2 + gx * 5;
+      const oy = 14 + gy * 5;
+      for (let dy = 0; dy < 4; dy++) {
+        for (let dx = 0; dx < 4; dx++) {
+          const on = (dx === 0 || dy === 0 || dx === 3 || dy === 3);
+          bufSetPixel(page, ox + dx, oy + dy, on);
+        }
+      }
+    }
+
+    function drawCell4x4Ghost(page, gx, gy) {
+      const ox = 2 + gx * 5;
+      const oy = 14 + gy * 5;
+      bufSetPixel(page, ox + 1, oy + 1, true);
+      bufSetPixel(page, ox + 2, oy + 1, true);
+      bufSetPixel(page, ox + 1, oy + 2, true);
+      bufSetPixel(page, ox + 2, oy + 2, true);
+    }
+
+    function renderOnePage(page) {
+      pageBuf.fill(0);
+      const lxMin = page * 8;
+      const lxMax = lxMin + 7;
+
+      for (let ly = 12; ly <= 114; ly++) {
+        if (0 >= lxMin && 0 <= lxMax) bufSetPixel(page, 0, ly, true);
+        if (52 >= lxMin && 52 <= lxMax) bufSetPixel(page, 52, ly, true);
+      }
+      for (let lx = 0; lx <= 52; lx++) {
+        if (lx >= lxMin && lx <= lxMax) {
+          bufSetPixel(page, lx, 12, true);
+          bufSetPixel(page, lx, 114, true);
+        }
+      }
+
+      if (gameState === STATE_TITLE) {
+        drawText3x5(page, 4, 34, 'TETRIS', 2);
+        drawText3x5(page, 10, 62, 'PUSH', 2);
+        drawText3x5(page, 14, 76, 'KEY', 2);
+        drawCell4x4(page, 3, 18);
+        drawCell4x4(page, 4, 18);
+        drawCell4x4(page, 5, 18);
+        drawCell4x4(page, 4, 17);
+      } else {
+        for (let gx = 0; gx < 10; gx++) {
+          const cellLxStart = 2 + gx * 5;
+          const cellLxEnd = cellLxStart + 3;
+          if (cellLxEnd < lxMin || cellLxStart > lxMax) continue;
+
+          for (let gy = 0; gy < 20; gy++) {
+            const clearingRow = (gameState === STATE_CLEAR_ANIM) && ((clearedMask & (1 << gy)) !== 0);
+            if (clearingRow && (animStep % 2 === 0)) continue;
+
+            const fixed = ((board[gy] >> gx) & 1) !== 0;
+            let active = false;
+            let ghost = false;
+
+            if (gameState === STATE_PLAY) {
+              const dc = gx - curX;
+              const dr = gy - curY;
+              if (dc >= 0 && dc < 4 && dr >= 0 && dr < 4) {
+                active = pieceHasBlock(curType, curRot, dc, dr);
+              }
+              const gr = gy - ghostY;
+              if (dc >= 0 && dc < 4 && gr >= 0 && gr < 4) {
+                ghost = pieceHasBlock(curType, curRot, dc, gr);
+              }
+            }
+
+            if (fixed || active) {
+              drawCell4x4(page, gx, gy);
+            } else if (ghost) {
+              drawCell4x4Ghost(page, gx, gy);
+            }
+          }
+        }
+
+        drawChar3x5(page, 57, 12, 'N', 1);
+        for (let lx = 54; lx <= 63; lx++) {
+          bufSetPixel(page, lx, 19, true);
+          bufSetPixel(page, lx, 28, true);
+        }
+        for (let ly = 19; ly <= 28; ly++) {
+          bufSetPixel(page, 54, ly, true);
+          bufSetPixel(page, 63, ly, true);
+        }
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (pieceHasBlock(nextType, 0, c, r)) {
+              const nx = 55 + c * 2;
+              const ny = 20 + r * 2;
+              bufSetPixel(page, nx, ny, true);
+              bufSetPixel(page, nx + 1, ny, true);
+              bufSetPixel(page, nx, ny + 1, true);
+              bufSetPixel(page, nx + 1, ny + 1, true);
+            }
+          }
+        }
+
+        for (let ly = 74; ly <= 114; ly++) {
+          bufSetPixel(page, 57, ly, true);
+          bufSetPixel(page, 60, ly, true);
+        }
+        bufSetPixel(page, 58, 74, true); bufSetPixel(page, 59, 74, true);
+        bufSetPixel(page, 58, 114, true); bufSetPixel(page, 59, 114, true);
+        const speedRatio = (600 - fallInterval) / (600 - 180);
+        const fillH = Math.round(speedRatio * 38);
+        for (let h = 0; h < fillH; h++) {
+          bufSetPixel(page, 58, 113 - h, true);
+          bufSetPixel(page, 59, 113 - h, true);
+        }
+
+        if (gameState === STATE_GAME_OVER) {
+          for (let ly = 49; ly <= 77; ly++) {
+            for (let lx = 13; lx <= 39; lx++) {
+              bufSetPixel(page, lx, ly, false);
+            }
+          }
+          for (let lx = 14; lx <= 38; lx++) {
+            bufSetPixel(page, lx, 50, true);
+            bufSetPixel(page, lx, 76, true);
+          }
+          for (let ly = 50; ly <= 76; ly++) {
+            bufSetPixel(page, 14, ly, true);
+            bufSetPixel(page, 38, ly, true);
+          }
+          for (let i = 0; i <= 18; i++) {
+            bufSetPixel(page, 17 + i, 54 + i, true);
+            bufSetPixel(page, 35 - i, 54 + i, true);
+          }
+        }
+      }
+
+      vram[page].set(pageBuf);
+    }
+
+    const canvas = document.getElementById('oled');
+    const ctx = canvas.getContext('2d');
+
+    function blitVramToCanvas() {
+      const cyanMode = document.getElementById('chkOledColor').checked;
+      const img = ctx.createImageData(64, 128);
+      const data = img.data;
+      const rOn = cyanMode ? 86 : 245;
+      const gOn = cyanMode ? 225 : 245;
+      const bOn = cyanMode ? 255 : 245;
+
+      for (let ly = 0; ly < 128; ly++) {
+        const px = 127 - ly;
+        for (let lx = 0; lx < 64; lx++) {
+          const py = lx;
+          const page = py >> 3;
+          const bit = 1 << (py & 7);
+          const on = (vram[page][px] & bit) !== 0;
+          const idx = (ly * 64 + lx) * 4;
+          if (on) {
+            data[idx] = rOn;
+            data[idx + 1] = gOn;
+            data[idx + 2] = bOn;
+            data[idx + 3] = 255;
+          } else {
+            data[idx] = 6;
+            data[idx + 1] = 10;
+            data[idx + 2] = 14;
+            data[idx + 3] = 255;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function renderAll() {
+      for (let p = 0; p < 8; p++) renderOnePage(p);
+      blitVramToCanvas();
+      const labels = ['タイトル待機', 'プレイ中', 'ライン消去アニメ', 'ゲームオーバー演出', 'ゲームオーバー'];
+      document.getElementById('statState').textContent = paused ? '一時停止' : labels[gameState];
+      document.getElementById('statPiece').textContent =
+        gameState === STATE_TITLE ? '-' : `${PIECE_NAMES[curType]} / 次:${PIECE_NAMES[nextType]}`;
+      document.getElementById('statSpeed').textContent = `${fallInterval} ms`;
+      document.getElementById('statLines').textContent = `${totalLines}`;
+    }
+
+    function updateLEDs(now) {
+      let ledOverride = [false, false, false, false];
+      if (gameState === STATE_TITLE) {
+        ledOverride[Math.floor(now / 220) % 4] = true;
+      } else if (gameState === STATE_CLEAR_ANIM) {
+        const on = (animStep % 2) === 0;
+        ledOverride = [on, on, on, on];
+      } else if (gameState === STATE_GAME_OVER) {
+        const on = Math.floor(now / 350) % 2 === 0;
+        ledOverride = [on, false, on, false];
+      }
+
+      const colors = [
+        'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
+        'bg-emerald-400 shadow-[0_0_8px_#34d399]',
+        'bg-red-500 shadow-[0_0_8px_#ef4444]',
+        'bg-blue-500 shadow-[0_0_8px_#3b82f6]',
+      ];
+      for (let i = 0; i < 4; i++) {
+        const active = btnHeld[i] || ledOverride[i];
+        document.getElementById(`led${i}`).className =
+          'w-3.5 h-3.5 rounded-full border border-neutral-500 inline-block ' +
+          (active ? colors[i] : 'bg-neutral-700');
+      }
+      ['physYellow', 'physGreen', 'physRed', 'physBlue'].forEach((id, i) => {
+        document.getElementById(id).classList.toggle('pressed', btnHeld[i]);
+      });
+    }
+
+    function tick(now) {
+      updateLEDs(now);
+
+      if (!paused) {
+        const btnYellow = btnHeld[0];
+        const btnGreen  = btnHeld[1];
+        const btnRed    = btnHeld[2];
+        const btnBlue   = btnHeld[3];
+        const anyBtn = btnYellow || btnGreen || btnRed || btnBlue;
+
+        if (gameState === STATE_TITLE) {
+          if (waitRelease) {
+            if (!anyBtn) waitRelease = false;
+          } else if (anyBtn) {
+            waitRelease = true;
+            startGame();
+          }
+        } else if (gameState === STATE_PLAY) {
+          if (waitRelease) {
+            if (!anyBtn) waitRelease = false;
+          } else {
+            if (btnBlue && !prevBlue) {
+              const nextRot = (curRot + 1) & 3;
+              const kicks = curType === 0 ? [0, -1, 1, -2, 2] : [0, -1, 1];
+              for (const dx of kicks) {
+                if (canPlace(curType, nextRot, curX + dx, curY)) {
+                  curRot = nextRot;
+                  curX += dx;
+                  updateGhostY();
+                  dirty = true;
+                  playTone(784, 25);
+                  break;
+                }
+              }
+            }
+
+            if (btnGreen && !prevGreen) {
+              if (canPlace(curType, curRot, curX, curY + 1)) {
+                curY++;
+                lastFallMs = now;
+                dirty = true;
+              }
+            }
+
+            if (now - lastBtnMs >= 110) {
+              let moved = false;
+              if (btnRed && canPlace(curType, curRot, curX - 1, curY)) {
+                curX--; moved = true; playTone(523, 20);
+              }
+              if (btnYellow && canPlace(curType, curRot, curX + 1, curY)) {
+                curX++; moved = true; playTone(587, 20);
+              }
+              if (moved) {
+                updateGhostY();
+                lastBtnMs = now;
+                dirty = true;
+              }
+            }
+          }
+
+          prevBlue = btnBlue;
+          prevGreen = btnGreen;
+
+          const activeInterval = btnGreen ? 75 : fallInterval;
+          if (now - lastFallMs >= activeInterval) {
+            lastFallMs = now;
+            if (canPlace(curType, curRot, curX, curY + 1)) {
+              curY++;
+            } else {
+              lockAndCheckLines(now);
+            }
+            dirty = true;
+          }
+        } else if (gameState === STATE_CLEAR_ANIM) {
+          if (now - animTimerMs >= 75) {
+            animTimerMs = now;
+            animStep++;
+            if (animStep === 1 && clearedCount >= 2) playTone(1046, 65);
+            if (animStep === 2 && clearedCount >= 3) playTone(1318, 70);
+            if (animStep === 3 && clearedCount === 4) playTone(1568, 120);
+            if (animStep >= 4) {
+              gameState = STATE_PLAY;
+              finishLineClear();
+            }
+            dirty = true;
+          }
+        } else if (gameState === STATE_OVER_ANIM) {
+          if (now - animTimerMs >= 26) {
+            animTimerMs = now;
+            board[overFillRow] = 0x03FF;
+            if (overFillRow === 0) {
+              gameState = STATE_GAME_OVER;
+              waitRelease = true;
+              playTone(150, 320);
+            } else {
+              overFillRow--;
+            }
+            dirty = true;
+          }
+        } else if (gameState === STATE_GAME_OVER) {
+          if (waitRelease) {
+            if (!anyBtn) waitRelease = false;
+          } else if (anyBtn) {
+            waitRelease = true;
+            startGame();
+          }
+        }
+
+        if (dirty) {
+          renderAll();
+          dirty = false;
+        }
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.btn-phys').forEach((btn) => {
+      const idx = Number(btn.dataset.btn);
+      const down = (e) => { e.preventDefault(); btnHeld[idx] = true; };
+      const up = (e) => { e.preventDefault(); btnHeld[idx] = false; };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointerleave', up);
+      btn.addEventListener('pointercancel', up);
+    });
+
+    const keyMap = {
+      ArrowRight: 0, KeyD: 0,
+      ArrowDown: 1,  KeyS: 1,
+      ArrowLeft: 2,  KeyA: 2,
+      ArrowUp: 3,    KeyW: 3, Space: 3,
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code in keyMap) {
+        e.preventDefault();
+        btnHeld[keyMap[e.code]] = true;
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code in keyMap) {
+        e.preventDefault();
+        btnHeld[keyMap[e.code]] = false;
+      }
+    });
+
+    document.getElementById('btnReset').addEventListener('click', goToTitle);
+    document.getElementById('btnPause').addEventListener('click', (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? '再開' : '一時停止';
+      renderAll();
+    });
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? '音: ON' : '音: OFF';
+    });
+    document.getElementById('chkOledColor').addEventListener('change', blitVramToCanvas);
+
+    goToTitle();
+    renderAll();
+    dirty = false;
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

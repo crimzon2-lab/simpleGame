@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATtiny1604 じゃんけん＆あっち向いてホイ シミュレーター</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --foreground: #f8fafc;
+      --card: #1e293b;
+      --border: #334155;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #0f172a;
+    }
+    canvas.pixelated {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .btn-phys {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: transform 0.06s ease, filter 0.06s ease;
+    }
+    .btn-phys.pressed {
+      transform: translateY(2px) scale(0.95);
+      filter: brightness(1.18);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6 m-0">
+  <div class="max-w-4xl mx-auto space-y-5">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <a href="../index.html" class="text-xs text-[var(--primary)] hover:underline">← 一覧へ戻る</a>
+          <span class="text-xs text-[var(--muted-foreground)]">|</span>
+          <a href="./janken.ino" class="text-xs text-[var(--primary)] hover:underline">janken.ino を見る</a>
+        </div>
+        <h1 class="text-lg font-semibold tracking-tight">ATtiny1604 じゃんけん＆あっち向いてホイ シミュレーター</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          横長128×64 OLED（日本語カタカナ表示）＋ 下に4ボタン（緑=グー・黄=チョキ・青=パー・赤=スタート）
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnResetBest" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">
+          最高記録クリア
+        </button>
+        <button id="btnReset" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+          タイトルへ
+        </button>
+        <button id="btnSound" type="button"
+          class="px-3 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:opacity-80 cursor-pointer">
+          音: ON
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+      <!-- Hardware Board Mockup: OLED Top, 4 Buttons Below -->
+      <div class="md:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col items-center gap-4">
+        <div class="flex flex-wrap items-center justify-center gap-4 text-xs">
+          <div class="flex items-center gap-1.5">
+            <span id="led0" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA1(黄)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led1" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA2(緑)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led2" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA3(赤)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="led3" class="w-3.5 h-3.5 rounded-full border border-neutral-500 bg-neutral-700 inline-block"></span>
+            <span class="text-[var(--muted-foreground)]">PA4(青)</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-center gap-4 w-full">
+          <div class="p-3 rounded-lg bg-neutral-950 border-2 border-neutral-700 shadow-inner">
+            <canvas id="oled" width="128" height="64"
+              class="pixelated w-[320px] h-[160px] sm:w-[384px] sm:h-[192px] block bg-black"></canvas>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 w-52">
+            <div></div>
+            <button id="physRed" data-btn="2" type="button"
+              class="btn-phys h-12 rounded-lg bg-red-600 text-white text-xs font-bold shadow border border-red-400 flex flex-col items-center justify-center cursor-pointer">
+              <span>赤 / ↑</span>
+              <span class="text-[11px] opacity-90">スタート</span>
+            </button>
+            <div></div>
+
+            <button id="physGreen" data-btn="1" type="button"
+              class="btn-phys h-12 rounded-lg bg-emerald-600 text-white text-xs font-bold shadow border border-emerald-400 flex flex-col items-center justify-center cursor-pointer">
+              <span>緑 / ←</span>
+              <span class="text-[11px] opacity-90">グー</span>
+            </button>
+            <div class="flex items-center justify-center text-[11px] text-[var(--muted-foreground)] font-mono">
+              4ボタン
+            </div>
+            <button id="physBlue" data-btn="3" type="button"
+              class="btn-phys h-12 rounded-lg bg-blue-600 text-white text-xs font-bold shadow border border-blue-400 flex flex-col items-center justify-center cursor-pointer">
+              <span>青 / →</span>
+              <span class="text-[11px] opacity-90">パー</span>
+            </button>
+
+            <div></div>
+            <button id="physYellow" data-btn="0" type="button"
+              class="btn-phys h-12 rounded-lg bg-amber-500 text-neutral-950 text-xs font-bold shadow border border-amber-300 flex flex-col items-center justify-center cursor-pointer">
+              <span>黄 / ↓</span>
+              <span class="text-[11px] opacity-90">チョキ</span>
+            </button>
+            <div></div>
+          </div>
+        </div>
+
+        <p class="text-xs text-[var(--muted-foreground)] text-center">
+          キーボード: ↑(赤/スタート) ・ ←(緑/グー) ・ ↓(黄/チョキ) ・ →(青/パー)
+        </p>
+      </div>
+
+      <!-- Right: Rules & Live Monitor -->
+      <div class="md:col-span-5 space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5 text-xs">
+          <h2 class="text-sm font-semibold">操作とルール</h2>
+          <ul class="space-y-1.5 text-[var(--muted-foreground)] list-disc pl-4">
+            <li><strong class="text-[var(--foreground)]">スタート：</strong> 電源ON時はタイトル画面で待機。<strong class="text-[var(--foreground)]">赤ボタン（↑）</strong>でスタートします。</li>
+            <li><strong class="text-[var(--foreground)]">じゃんけん：</strong> 緑(←)＝グー、黄(↓)＝チョキ、青(→)＝パー。</li>
+            <li><strong class="text-[var(--foreground)]">あっち向いてホイ：</strong> 4方向（赤↑・青→・黄↓・緑←）から選びます。</li>
+            <li><strong class="text-[var(--foreground)]">連勝と決着：</strong> 勝つと連勝+1で次の勝負へ。負けると記録が0に戻り、赤ボタンでやり直します。</li>
+          </ul>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold">状態モニター</h2>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">いまの状態</div>
+              <div id="statPhase" class="font-semibold text-sm mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">連勝 / 最高記録</div>
+              <div id="statStreak" class="font-mono font-semibold text-sm mt-0.5">0 / 0</div>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs cursor-pointer pt-1">
+            <input id="chkOledColor" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>シアン系OLED発光色（OFFで白）</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function loadBest() {
+      try {
+        const v = Number(window.localStorage.getItem('attiny_janken_best') || 0);
+        return (!isNaN(v) && v >= 0 && v <= 99) ? v : 0;
+      } catch (_) { return 0; }
+    }
+    function saveBest(val) {
+      try { window.localStorage.setItem('attiny_janken_best', String(val)); } catch (_) {}
+    }
+
+    const DIGIT_3X5 = [
+      0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BE9,
+      0x79CF, 0x79EF, 0x7252, 0x7BEF, 0x7BCF
+    ];
+    function getAscii3x5(c) {
+      if (c >= '0' && c <= '9') return DIGIT_3X5[c.charCodeAt(0) - 48];
+      const map = {
+        '!': 0x2482, '?': 0x6282, ':': 0x0410, '+': 0x05D0,
+        '<': 0x1491, '>': 0x4454, '^': 0x2A00, 'v': 0x002A,
+        'C': 0x3923, 'O': 0x7B6F, 'P': 0x6B64, 'U': 0x5B6F, 'Y': 0x5B52
+      };
+      return map[c] || 0;
+    }
+
+    const KANA_8X8 = {
+      'ア': [0xFE,0x04,0x18,0x10,0x10,0x20,0x40,0x00],
+      'イ': [0x0C,0x18,0x30,0x50,0x10,0x10,0x10,0x00],
+      'ウ': [0x10,0x7E,0x42,0x42,0x04,0x08,0x30,0x00],
+      'オ': [0x08,0xFE,0x08,0x18,0x28,0x48,0x18,0x00],
+      'カ': [0x10,0x7C,0x14,0x14,0x24,0x4C,0x80,0x00],
+      'キ': [0x10,0x7C,0x10,0xFE,0x08,0x08,0x04,0x00],
+      'グ': [0x25,0x75,0x48,0x08,0x10,0x20,0x40,0x00],
+      'ケ': [0x20,0x7E,0x48,0x08,0x08,0x10,0x20,0x00],
+      'コ': [0x00,0x7E,0x02,0x02,0x02,0x7E,0x00,0x00],
+      'サ': [0x24,0xFE,0x24,0x24,0x04,0x08,0x10,0x00],
+      'シ': [0x40,0x22,0x44,0x24,0x08,0x10,0x60,0x00],
+      'ジ': [0x45,0x25,0x42,0x24,0x08,0x10,0x60,0x00],
+      'ス': [0x7C,0x04,0x08,0x10,0x28,0x44,0x82,0x00],
+      'ズ': [0x75,0x0D,0x08,0x10,0x28,0x44,0x82,0x00],
+      'セ': [0x20,0x20,0xFE,0x22,0x24,0x20,0x1E,0x00],
+      'タ': [0x20,0x7C,0x44,0x28,0x18,0x20,0x40,0x00],
+      'チ': [0x1C,0x70,0x10,0xFE,0x10,0x20,0x40,0x00],
+      'ッ': [0x00,0x00,0x52,0x22,0x04,0x08,0x30,0x00],
+      'テ': [0x7C,0x00,0xFE,0x10,0x10,0x20,0x40,0x00],
+      'デ': [0x75,0x05,0xFE,0x10,0x10,0x20,0x40,0x00],
+      'ト': [0x20,0x20,0x38,0x24,0x20,0x20,0x20,0x00],
+      'ド': [0x25,0x25,0x38,0x24,0x20,0x20,0x20,0x00],
+      'ハ': [0x00,0x24,0x24,0x42,0x42,0x81,0x00,0x00],
+      'パ': [0x07,0x25,0x27,0x40,0x48,0x84,0x02,0x00],
+      'ビ': [0x25,0x25,0x3C,0x20,0x20,0x3E,0x00,0x00],
+      'ベ': [0x05,0x25,0x50,0x88,0x04,0x02,0x00,0x00],
+      'ホ': [0x10,0xFE,0x10,0x54,0x92,0x10,0x30,0x00],
+      'マ': [0xFE,0x02,0x04,0x28,0x10,0x08,0x00,0x00],
+      'ミ': [0x78,0x04,0x78,0x04,0x3C,0x02,0x00,0x00],
+      'モ': [0x7C,0x10,0xFE,0x10,0x10,0x1E,0x00,0x00],
+      'ユ': [0x7C,0x04,0x04,0x04,0x04,0xFE,0x00,0x00],
+      'ヨ': [0x7C,0x04,0x7C,0x04,0x7C,0x00,0x00,0x00],
+      'レ': [0x40,0x40,0x40,0x42,0x44,0x78,0x00,0x00],
+      'ロ': [0x7C,0x44,0x44,0x44,0x7C,0x00,0x00,0x00],
+      'ン': [0x40,0x20,0x02,0x04,0x08,0x70,0x00,0x00],
+      'ャ': [0x00,0x20,0x7C,0x24,0x28,0x10,0x00,0x00],
+      'ョ': [0x00,0x3C,0x04,0x3C,0x04,0x3C,0x00,0x00],
+      'ー': [0x00,0x00,0x00,0xFE,0x00,0x00,0x00,0x00],
+    };
+
+    const HAND_BMP = [
+      [0x0000,0x36D8,0x4924,0x4924,0x4924,0x7FFC,0x8004,0xBF04,0xC084,0xC084,0x7F08,0x4008,0x2010,0x1FE0,0x1020,0x0000],
+      [0x0C30,0x1248,0x1248,0x1248,0x1248,0x12CE,0x1029,0x103E,0x7F02,0x8082,0x8084,0x7F04,0x2008,0x1FF0,0x1020,0x0000],
+      [0x0660,0x3556,0x5555,0x5555,0x5555,0x5555,0x4925,0xC001,0xA001,0x9002,0x4802,0x2004,0x1008,0x1FF0,0x1020,0x0000],
+    ];
+
+    const vram = Array.from({ length: 8 }, () => new Uint8Array(128));
+    const pageBuf = new Uint8Array(128);
+
+    function bufSetPixel(page, lx, ly, on) {
+      if (lx < 0 || lx >= 128 || ly < 0 || ly >= 64) return;
+      if ((ly >> 3) !== page) return;
+      const mask = 1 << (ly & 7);
+      if (on) pageBuf[lx] |= mask;
+      else    pageBuf[lx] &= ~mask;
+    }
+
+    function drawHLine(page, x0, x1, ly) {
+      for (let x = x0; x <= x1; x++) bufSetPixel(page, x, ly, true);
+    }
+
+    function drawBox(page, x, y, w, h) {
+      for (let i = 0; i < w; i++) {
+        bufSetPixel(page, x + i, y, true);
+        bufSetPixel(page, x + i, y + h - 1, true);
+      }
+      for (let j = 0; j < h; j++) {
+        bufSetPixel(page, x, y + j, true);
+        bufSetPixel(page, x + w - 1, y + j, true);
+      }
+    }
+
+    function drawStr(page, x, y, str, scale) {
+      const sc = scale || 1;
+      for (const ch of str) {
+        if (ch === ' ') {
+          x += 3 * sc;
+          continue;
+        }
+        const kana = KANA_8X8[ch];
+        if (kana) {
+          for (let r = 0; r < 8; r++) {
+            const row = kana[r];
+            for (let c = 0; c < 8; c++) {
+              if ((row & (0x80 >> c)) !== 0) {
+                for (let sy = 0; sy < sc; sy++) {
+                  for (let sx = 0; sx < sc; sx++) {
+                    bufSetPixel(page, x + c * sc + sx, y + r * sc + sy, true);
+                  }
+                }
+              }
+            }
+          }
+          x += 8 * sc;
+        } else {
+          const g = getAscii3x5(ch);
+          for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 3; c++) {
+              if ((g & (0x4000 >>> (r * 3 + c))) !== 0) {
+                for (let sy = 0; sy < sc; sy++) {
+                  for (let sx = 0; sx < sc; sx++) {
+                    bufSetPixel(page, x + c * sc + sx, y + (r + 1) * sc + sy, true);
+                  }
+                }
+              }
+            }
+          }
+          x += 4 * sc;
+        }
+      }
+    }
+
+    function drawHand32(page, x0, y0, handIdx) {
+      const bmp = HAND_BMP[handIdx];
+      for (let r = 0; r < 16; r++) {
+        const rowBits = bmp[r];
+        for (let c = 0; c < 16; c++) {
+          if ((rowBits & (0x8000 >>> c)) !== 0) {
+            const px = x0 + c * 2;
+            const py = y0 + r * 2;
+            bufSetPixel(page, px, py, true);
+            bufSetPixel(page, px + 1, py, true);
+            bufSetPixel(page, px, py + 1, true);
+            bufSetPixel(page, px + 1, py + 1, true);
+          }
+        }
+      }
+    }
+
+    function drawArrow32(page, x0, y0, dir) {
+      const cx = x0 + 16;
+      const cy = y0 + 16;
+      const dx = [0, 1, 0, -1][dir];
+      const dy = [-1, 0, 1, 0][dir];
+      const px = -dy;
+      const py = dx;
+      for (let t = -10; t <= 10; t++) {
+        for (let w = -2; w <= 2; w++) {
+          bufSetPixel(page, cx + dx * t + px * w, cy + dy * t + py * w, true);
+        }
+      }
+      for (let t = 2; t <= 12; t++) {
+        const halfW = 12 - t;
+        for (let w = -halfW; w <= halfW; w++) {
+          bufSetPixel(page, cx + dx * t + px * w, cy + dy * t + py * w, true);
+        }
+      }
+    }
+
+    function drawFace32(page, x0, y0, dir, mood) {
+      const cx = x0 + 15;
+      const cy = y0 + 15;
+      for (let y = -14; y <= 14; y++) {
+        for (let x = -14; x <= 14; x++) {
+          const d2 = x * x + y * y;
+          if (d2 >= 165 && d2 <= 205) bufSetPixel(page, cx + x, cy + y, true);
+        }
+      }
+      const ox = [0, 4, 0, -4][dir] ?? 0;
+      const oy = [-4, 0, 4, 0][dir] ?? 0;
+      for (const ex of [-5, 5]) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            bufSetPixel(page, cx + ex + ox + dx, cy - 2 + oy + dy, true);
+          }
+        }
+      }
+      for (let mx = -4; mx <= 4; mx++) {
+        let my = 5 + oy;
+        if (mood === 1 && Math.abs(mx) >= 3) my -= 1;
+        if (mood === 2 && Math.abs(mx) >= 3) my += 1;
+        bufSetPixel(page, cx + mx + ox, cy + my, true);
+      }
+    }
+
+    let audioCtx = null;
+    let soundOn = true;
+    function playTone(freq, durMs) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durMs / 1000);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + durMs / 1000);
+      } catch (_) {}
+    }
+
+    const STATE_TITLE     = 0;
+    const STATE_RPS_WAIT  = 1;
+    const STATE_RPS_SHOW  = 2;
+    const STATE_HOI_WAIT  = 3;
+    const STATE_HOI_SHOW  = 4;
+    const STATE_GAME_OVER = 5;
+
+    const BTN_TO_DIR = [2, 3, 0, 1];
+    const btnHeld = [false, false, false, false];
+    let prevHeld = [false, false, false, false];
+
+    let state = STATE_TITLE;
+    let stateStart = 0;
+    let playerHand = 0;
+    let cpuHand = 0;
+    let rpsResult = 0;
+    let playerDir = 0;
+    let cpuDir = 0;
+    let hoiOutcome = 0;
+    let hoiTimeLimit = 2200;
+
+    let streak = 0;
+    let bestStreak = loadBest();
+    let dirty = true;
+
+    function resetGame() {
+      state = STATE_TITLE;
+      streak = 0;
+      stateStart = performance.now();
+      dirty = true;
+      playTone(660, 80);
+    }
+
+    function format2(n) {
+      return String(Math.min(99, Math.max(0, n))).padStart(2, '0');
+    }
+
+    function renderOnePage(page) {
+      pageBuf.fill(0);
+
+      drawStr(page, 2, 1, 'YOU', 1);
+      drawStr(page, 24, 1, `${format2(streak)}レン`, 1);
+      drawStr(page, 56, 1, `ベスト${format2(bestStreak)}`, 1);
+      drawStr(page, 114, 1, 'CPU', 1);
+      drawHLine(page, 0, 127, 9);
+
+      if (state === STATE_TITLE) {
+        drawHand32(page, 8, 14, 0);
+        drawStr(page, 44, 17, 'ジャン', 1);
+        drawStr(page, 44, 28, 'ケンホイ!', 1);
+        drawHand32(page, 88, 14, 2);
+        drawHLine(page, 0, 127, 52);
+        drawStr(page, 29, 55, 'アカデ スタート!', 1);
+      } else if (state === STATE_RPS_WAIT) {
+        drawBox(page, 10, 16, 28, 28); drawStr(page, 21, 24, '?', 2);
+        drawStr(page, 44, 18, 'ジャン', 1);
+        drawStr(page, 48, 29, 'ケン!', 1);
+        drawBox(page, 90, 16, 28, 28); drawStr(page, 101, 24, '?', 2);
+        drawHLine(page, 0, 127, 52);
+        drawStr(page, 19, 55, '<グー vチョキ >パー', 1);
+      } else if (state === STATE_RPS_SHOW) {
+        drawHand32(page, 8, 14, playerHand);
+        drawHand32(page, 88, 14, cpuHand);
+        drawHLine(page, 0, 127, 52);
+        if (rpsResult === 0) {
+          drawStr(page, 46, 25, 'アイコ!', 1);
+          drawStr(page, 31, 55, 'モウ イッカイ!', 1);
+        } else if (rpsResult === 1) {
+          drawStr(page, 48, 25, 'カチ!', 1);
+          drawStr(page, 32, 55, 'ユビデ サセ!', 1);
+        } else {
+          drawStr(page, 48, 25, 'マケ!', 1);
+          drawStr(page, 27, 55, 'カオデ ヨケロ!', 1);
+        }
+      } else if (state === STATE_HOI_WAIT) {
+        if (rpsResult === 1) {
+          drawBox(page, 10, 16, 28, 28); drawStr(page, 21, 24, '?', 2);
+          drawStr(page, 50, 18, 'ホイ!', 1);
+          drawStr(page, 48, 29, 'サセ!', 1);
+          drawFace32(page, 88, 14, -1, 0);
+        } else {
+          drawFace32(page, 8, 14, -1, 0);
+          drawStr(page, 50, 18, 'ホイ!', 1);
+          drawStr(page, 45, 29, 'ヨケロ!', 1);
+          drawBox(page, 90, 16, 28, 28); drawStr(page, 101, 24, '?', 2);
+        }
+        const elapsed = performance.now() - stateStart;
+        const remain = Math.max(0, 1 - elapsed / hoiTimeLimit);
+        const barW = Math.round(remain * 124);
+        if (barW > 0) {
+          drawHLine(page, 2, 2 + barW, 50);
+          drawHLine(page, 2, 2 + barW, 51);
+        }
+        drawHLine(page, 0, 127, 53);
+        drawStr(page, rpsResult === 1 ? 30 : 26, 55, rpsResult === 1 ? '^ > v < サセ!' : '^ > v < ヨケロ!', 1);
+      } else if (state === STATE_HOI_SHOW || state === STATE_GAME_OVER) {
+        if (rpsResult === 1) {
+          drawArrow32(page, 8, 14, playerDir);
+          drawFace32(page, 88, 14, cpuDir, hoiOutcome === 1 ? 2 : 1);
+        } else {
+          drawFace32(page, 8, 14, playerDir, hoiOutcome === 2 ? 2 : 1);
+          drawArrow32(page, 88, 14, cpuDir);
+        }
+        drawHLine(page, 0, 127, 52);
+        if (hoiOutcome === 1) {
+          drawStr(page, 48, 25, 'カチ!', 1);
+          drawStr(page, 24, 55, 'レンショウ +1 !', 1);
+        } else if (hoiOutcome === 2) {
+          drawStr(page, 48, 25, 'マケ!', 1);
+          if (state === STATE_GAME_OVER) {
+            drawStr(page, 29, 55, 'アカデ スタート!', 1);
+          } else {
+            drawStr(page, 31, 55, 'レンショウ 0', 1);
+          }
+        } else {
+          drawStr(page, 46, 25, 'ハズレ', 1);
+          drawStr(page, 31, 55, 'モウ イッカイ!', 1);
+        }
+      }
+
+      vram[page].set(pageBuf);
+    }
+
+    const canvas = document.getElementById('oled');
+    const ctx = canvas.getContext('2d');
+
+    function blitVramToCanvas() {
+      const cyanMode = document.getElementById('chkOledColor').checked;
+      const img = ctx.createImageData(128, 64);
+      const data = img.data;
+      const rOn = cyanMode ? 86 : 245;
+      const gOn = cyanMode ? 225 : 245;
+      const bOn = cyanMode ? 255 : 245;
+
+      for (let ly = 0; ly < 64; ly++) {
+        const page = ly >> 3;
+        const bit = 1 << (ly & 7);
+        for (let lx = 0; lx < 128; lx++) {
+          const on = (vram[page][lx] & bit) !== 0;
+          const idx = (ly * 128 + lx) * 4;
+          if (on) {
+            data[idx] = rOn;
+            data[idx + 1] = gOn;
+            data[idx + 2] = bOn;
+            data[idx + 3] = 255;
+          } else {
+            data[idx] = 6;
+            data[idx + 1] = 10;
+            data[idx + 2] = 14;
+            data[idx + 3] = 255;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function renderAll() {
+      for (let p = 0; p < 8; p++) renderOnePage(p);
+      blitVramToCanvas();
+      const names = [
+        'タイトル待機（赤で開始）',
+        'じゃんけん入力待ち',
+        'じゃんけん結果',
+        'あっち向いてホイ！',
+        'ホイ結果',
+        'ゲームオーバー（赤で再開）'
+      ];
+      document.getElementById('statPhase').textContent = names[state];
+      document.getElementById('statStreak').textContent = `${streak} / ${bestStreak}`;
+    }
+
+    function updateLEDs(now) {
+      let ledOverride = [false, false, false, false];
+      if (state === STATE_TITLE || state === STATE_GAME_OVER) {
+        ledOverride[2] = Math.floor(now / 300) % 2 === 0;
+      } else if (state === STATE_RPS_WAIT) {
+        const idx = Math.floor(now / 180) % 3;
+        ledOverride[[1, 0, 3][idx]] = true;
+      } else if (state === STATE_HOI_WAIT) {
+        ledOverride[Math.floor(now / 100) % 4] = true;
+      } else if (state === STATE_HOI_SHOW && hoiOutcome === 1) {
+        const on = Math.floor(now / 120) % 2 === 0;
+        ledOverride = [on, on, on, on];
+      }
+
+      const colors = [
+        'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
+        'bg-emerald-400 shadow-[0_0_8px_#34d399]',
+        'bg-red-500 shadow-[0_0_8px_#ef4444]',
+        'bg-blue-500 shadow-[0_0_8px_#3b82f6]',
+      ];
+      for (let i = 0; i < 4; i++) {
+        const active = btnHeld[i] || ledOverride[i];
+        document.getElementById(`led${i}`).className =
+          'w-3.5 h-3.5 rounded-full border border-neutral-500 inline-block ' +
+          (active ? colors[i] : 'bg-neutral-700');
+      }
+      ['physYellow', 'physGreen', 'physRed', 'physBlue'].forEach((id, i) => {
+        document.getElementById(id).classList.toggle('pressed', btnHeld[i]);
+      });
+    }
+
+    function judgeHoi(now) {
+      cpuDir = Math.floor(Math.random() * 4);
+      if (playerDir === cpuDir) {
+        if (rpsResult === 1) {
+          hoiOutcome = 1;
+          streak++;
+          if (streak > bestStreak) {
+            bestStreak = streak;
+            saveBest(bestStreak);
+          }
+          playTone(784, 80);
+          setTimeout(() => playTone(1046, 160), 90);
+        } else {
+          hoiOutcome = 2;
+          streak = 0;
+          playTone(220, 120);
+          setTimeout(() => playTone(150, 220), 130);
+        }
+      } else {
+        hoiOutcome = 0;
+        playTone(440, 80);
+      }
+      state = STATE_HOI_SHOW;
+      stateStartMs = now;
+      dirty = true;
+    }
+
+    function tick(now) {
+      updateLEDs(now);
+
+      const pressed = [false, false, false, false];
+      for (let i = 0; i < 4; i++) {
+        pressed[i] = btnHeld[i] && !prevHeld[i];
+        prevHeld[i] = btnHeld[i];
+      }
+
+      if (state === STATE_TITLE) {
+        if (pressed[2]) {
+          streak = 0;
+          state = STATE_RPS_WAIT;
+          stateStartMs = now;
+          playTone(587, 70);
+          dirty = true;
+        }
+      } else if (state === STATE_RPS_WAIT) {
+        let chosen = -1;
+        if (pressed[1]) chosen = 0;
+        else if (pressed[0]) chosen = 1;
+        else if (pressed[3]) chosen = 2;
+
+        if (chosen !== -1) {
+          playerHand = chosen;
+          cpuHand = Math.floor(Math.random() * 3);
+          if (playerHand === cpuHand) {
+            rpsResult = 0;
+            playTone(440, 90);
+          } else if ((playerHand === 0 && cpuHand === 1) ||
+                     (playerHand === 1 && cpuHand === 2) ||
+                     (playerHand === 2 && cpuHand === 0)) {
+            rpsResult = 1;
+            playTone(880, 90);
+          } else {
+            rpsResult = 2;
+            playTone(294, 90);
+          }
+          state = STATE_RPS_SHOW;
+          stateStartMs = now;
+          dirty = true;
+        }
+      } else if (state === STATE_RPS_SHOW) {
+        if (now - stateStartMs >= 950) {
+          if (rpsResult === 0) {
+            state = STATE_RPS_WAIT;
+          } else {
+            hoiTimeLimit = Math.max(900, 2200 - streak * 130);
+            state = STATE_HOI_WAIT;
+            playTone(659, 60);
+          }
+          stateStartMs = now;
+          dirty = true;
+        }
+      } else if (state === STATE_HOI_WAIT) {
+        dirty = true;
+        let chosenDir = -1;
+        for (let i = 0; i < 4; i++) {
+          if (pressed[i]) { chosenDir = BTN_TO_DIR[i]; break; }
+        }
+        if (chosenDir !== -1) {
+          playerDir = chosenDir;
+          judgeHoi(now);
+        } else if (now - stateStartMs >= hoiTimeLimit) {
+          playerDir = Math.floor(Math.random() * 4);
+          judgeHoi(now);
+        }
+      } else if (state === STATE_HOI_SHOW) {
+        if (now - stateStartMs >= 1100) {
+          state = (hoiOutcome === 2) ? STATE_GAME_OVER : STATE_RPS_WAIT;
+          stateStartMs = now;
+          dirty = true;
+        }
+      } else if (state === STATE_GAME_OVER) {
+        if (pressed[2]) {
+          streak = 0;
+          state = STATE_RPS_WAIT;
+          stateStartMs = now;
+          playTone(587, 70);
+          dirty = true;
+        }
+      }
+
+      if (dirty) {
+        renderAll();
+        dirty = false;
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.btn-phys').forEach((btn) => {
+      const idx = Number(btn.dataset.btn);
+      const down = (e) => { e.preventDefault(); btnHeld[idx] = true; };
+      const up = (e) => { e.preventDefault(); btnHeld[idx] = false; };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointerleave', up);
+      btn.addEventListener('pointercancel', up);
+    });
+
+    const keyMap = {
+      ArrowDown: 0,  KeyS: 0,
+      ArrowLeft: 1,  KeyA: 1,
+      ArrowUp: 2,    KeyW: 2,
+      ArrowRight: 3, KeyD: 3,
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code in keyMap) {
+        e.preventDefault();
+        btnHeld[keyMap[e.code]] = true;
+      } else if ((e.code === 'Space' || e.code === 'Enter') &&
+                 (state === STATE_TITLE || state === STATE_GAME_OVER)) {
+        e.preventDefault();
+        btnHeld[2] = true;
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code in keyMap) {
+        e.preventDefault();
+        btnHeld[keyMap[e.code]] = false;
+      } else if (e.code === 'Space' || e.code === 'Enter') {
+        btnHeld[2] = false;
+      }
+    });
+
+    document.getElementById('btnReset').addEventListener('click', resetGame);
+    document.getElementById('btnResetBest').addEventListener('click', () => {
+      bestStreak = 0;
+      saveBest(0);
+      dirty = true;
+    });
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? '音: ON' : '音: OFF';
+    });
+    document.getElementById('chkOledColor').addEventListener('change', blitVramToCanvas);
+
+    resetGame();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
